@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PV Réunion</title>
+<meta name="claude:search" content="Application mobile de procès-verbaux de réunion : enregistrement audio, prise de notes horodatées, présences, décisions et actions, puis rédaction du PV. Interface simple à onglets, en français.">
+<style>
+:root{--bg:#f4f5f2;--card:#fff;--ink:#17201c;--mut:#66706a;--line:#dde1dc;--acc:#0f6b4f;--on:#fff;--rec:#c0392b}
+@media(prefers-color-scheme:dark){:root{--bg:#111513;--card:#1b211e;--ink:#eaf0ec;--mut:#98a39d;--line:#2e3833;--acc:#4fc39b;--on:#06241a;--rec:#ff6b5b}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{max-width:560px;margin:auto;padding:14px 14px 90px}h1{font-size:22px;margin:4px 0 12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
+label{display:block;font-size:13px;color:var(--mut);margin:8px 0 3px}
+input,textarea,select{width:100%;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px}
+textarea{min-height:84px;resize:vertical}
+button,.btn{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:10px 14px;cursor:pointer}
+.p{background:var(--acc);color:var(--on);border-color:var(--acc);font-weight:600}.w{width:100%;margin-top:8px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.row>*{flex:1}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line)}
+nav button{flex:1;border:0;border-radius:0;padding:15px 2px;background:none;color:var(--mut);font-size:14px}
+nav button.on{color:var(--acc);font-weight:700;box-shadow:inset 0 3px var(--acc)}
+small{color:var(--mut)}audio{width:100%;margin-top:6px}pre{white-space:pre-wrap;font:14px/1.5 system-ui;margin:0}
+.rec{background:var(--rec);color:#fff;border-color:var(--rec)}#clock{font:700 34px ui-monospace,monospace;text-align:center}
+[hidden]{display:none!important}
+</style></head><body>
+<main>
+<div style="text-align:right"><select id="lang" style="width:auto;padding:6px" aria-label="Langue / Lugha"><option value="fr">Français</option><option value="sw">Kiswahili</option></select></div>
+<h1 id="title">Mes réunions</h1>
+<section id="home"><button class="p w" id="new" style="margin:0 0 12px">+ Nouvelle réunion</button><div id="list"></div></section>
+
+<section id="infos" hidden><div class="card">
+<label>Titre de la réunion</label><input id="f-titre" placeholder="Ex. Réunion du comité">
+<div class="row"><div><label>Date</label><input type="date" id="f-date"></div><div><label>Heure de début</label><input type="time" id="f-debut"></div><div><label>Heure de fin</label><input type="time" id="f-fin"></div></div>
+<label>Lieu</label><input id="f-lieu">
+<label>Président(e) de séance</label><input id="f-president">
+<label>Secrétaire / rapporteur</label><input id="f-secretaire">
+<label>Présents (un nom par ligne)</label><textarea id="f-presents"></textarea>
+<label>Absents / excusés</label><textarea id="f-absents"></textarea>
+<label>Ordre du jour (un point par ligne)</label><textarea id="f-ordre"></textarea>
+</div></section>
+
+<section id="audio" hidden><div class="card">
+<div id="clock">00:00</div>
+<button class="p w" id="rec">● Démarrer l'enregistrement</button>
+<p id="micmsg" hidden><small>Le micro direct n'est pas disponible ici. Utilisez le bouton ci-dessous avec le dictaphone de votre téléphone, ou ouvrez cette page dans un navigateur.</small></p>
+<label class="btn w p" style="display:block;text-align:center;font-size:16px">🎙 Enregistrer avec le téléphone<input type="file" id="cap" accept="audio/*" capture hidden></label>
+<label class="btn w" style="display:block;text-align:center;color:var(--ink);font-size:16px">Ajouter un fichier audio<input type="file" id="file" accept="audio/*" hidden></label>
+</div>
+<div class="card"><input id="orateur" list="noms" placeholder="Intervenant (qui parle ?)">
+<button class="p w" id="trans">📝 Transcrire en direct</button>
+<p id="nodict" hidden><small>Transcription impossible ici. Ouvrez la page dans Chrome.</small></p>
+<label>Transcription (modifiable)</label><textarea id="f-transcription" style="min-height:180px"></textarea>
+<button class="w" id="wordt">Transcription en Word (.docx)</button></div>
+<div id="recs"></div></section>
+
+<section id="notes" hidden><div class="card">
+<div class="row" style="margin:0"><select id="type"><option value="Note">Note</option><option value="Décision">Décision</option><option value="Action">Action</option></select></div>
+<input id="qui" list="noms" placeholder="Intervenant (qui parle ?)" style="margin-top:8px"><datalist id="noms"></datalist>
+<button class="w" id="dict" hidden>🎤 Dicter</button>
+<textarea id="note" placeholder="Saisissez votre note…" style="margin-top:8px"></textarea>
+<div id="extra" class="row" hidden><input id="resp" placeholder="Responsable"><input type="date" id="ech"></div>
+<button class="p w" id="add">Ajouter</button></div><div id="nlist"></div></section>
+
+<section id="pv" hidden>
+<div class="row" style="margin:0 0 10px"><button id="auto">PV standard</button><button class="p" id="ai" hidden>Rédiger avec Claude</button></div>
+<div class="card"><label style="margin-top:0">Procès-verbal (modifiable)</label><textarea id="f-texte" style="min-height:340px"></textarea></div>
+<div class="row"><button id="copy">Copier</button><button id="dl" hidden>Télécharger</button></div>
+<button class="p w" id="word">Télécharger en Word (.docx)</button>
+<button class="w" id="del" style="color:var(--rec)">Supprimer cette réunion</button></section>
+<p id="msg" role="status" style="color:var(--acc)"></p>
+</main>
+<nav id="nav" hidden><button data-t="home">‹ Liste</button><button data-t="infos">Infos</button><button data-t="audio">Audio</button><button data-t="notes">Notes</button><button data-t="pv">PV</button></nav>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+const $=i=>document.getElementById(i),K='pv-reunions';
+let data=[],cur=null,tab='home',mr=null,t0=0,timer,dls=null,sample=null;
+try{data=JSON.parse(localStorage.getItem(K))||[]}catch(e){}
+const say=t=>{$('msg').textContent=T(t);setTimeout(()=>$('msg').textContent='',5000)};
+const save=()=>{try{localStorage.setItem(K,JSON.stringify(data))}catch(e){say("Attention : sauvegarde impossible sur cet appareil.")}};
+const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e};
+const mmss=s=>String(s/60|0).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
+const SW={"📝 Transcrire en direct":"📝 Andika sauti moja kwa moja","■ Arrêter la transcription":"■ Simamisha","Transcription impossible ici. Ouvrez la page dans Chrome.":"Haiwezekani hapa. Fungua ukurasa kwenye Chrome.","Transcription (modifiable)":"Maandishi ya sauti (yanaweza kuhaririwa)","Transcription en Word (.docx)":"Maandishi kwa Word (.docx)","TRANSCRIPTION":"MAANDISHI YA SAUTI","Télécharger en Word (.docx)":"Pakua kama Word (.docx)","Word indisponible ici. Utilisez « Copier ».":"Word haipatikani hapa. Tumia « Nakili ».","🎙 Enregistrer avec le téléphone":"🎙 Rekodi kwa simu","Intervenant (qui parle ?)":"Mzungumzaji (nani anaongea?)","🎤 Dicter":"🎤 Ongea ili uandike","■ Arrêter la dictée":"■ Simamisha","POINTS PAR INTERVENANT":"HOJA ZA KILA MZUNGUMZAJI","Dictée indisponible. Utilisez le micro du clavier.":"Haipatikani. Tumia maikrofoni ya kibodi.","Mes réunions": "Mikutano yangu", "+ Nouvelle réunion": "+ Mkutano mpya", "Titre de la réunion": "Kichwa cha mkutano", "Ex. Réunion du comité": "Mfano: Mkutano wa kamati", "Date": "Tarehe", "Heure de début": "Saa ya kuanza", "Heure de fin": "Saa ya kumaliza", "Lieu": "Mahali", "Président(e) de séance": "Mwenyekiti wa kikao", "Secrétaire / rapporteur": "Katibu / mwandishi", "Présents (un nom par ligne)": "Waliohudhuria (jina moja kwa kila mstari)", "Absents / excusés": "Wasiohudhuria / walioomba udhuru", "Ordre du jour (un point par ligne)": "Ajenda (hoja moja kwa kila mstari)", "● Démarrer l'enregistrement": "● Anza kurekodi", "■ Arrêter l'enregistrement": "■ Simamisha kurekodi", "Le micro direct n'est pas disponible ici. Utilisez le bouton ci-dessous avec le dictaphone de votre téléphone, ou ouvrez cette page dans un navigateur.": "Maikrofoni haipatikani hapa. Tumia kitufe cha chini pamoja na kinasa sauti cha simu yako, au fungua ukurasa huu kwenye kivinjari.", "Ajouter un fichier audio": "Ongeza faili ya sauti", "Note": "Dokezo", "Décision": "Uamuzi", "Action": "Kazi", "Saisissez votre note…": "Andika dokezo lako…", "Responsable": "Mhusika", "Ajouter": "Ongeza", "PV standard": "Muhtasari wa kawaida", "Rédiger avec Claude": "Andika kwa msaada wa Claude", "Procès-verbal (modifiable)": "Muhtasari wa mkutano (unaweza kuhaririwa)", "Copier": "Nakili", "Télécharger": "Pakua", "Supprimer": "Futa", "Supprimer cette réunion": "Futa mkutano huu", "‹ Liste": "‹ Orodha", "Infos": "Taarifa", "Audio": "Sauti", "Notes": "Madokezo", "PV": "Muhtasari", "Réunion sans titre": "Mkutano bila kichwa", "Nouvelle réunion": "Mkutano mpya", "note(s)": "madokezo", "Aucune réunion pour le moment.": "Hakuna mkutano kwa sasa.", "Échéance": "Tarehe ya mwisho", "audio": "sauti", "Attention : sauvegarde impossible sur cet appareil.": "Tahadhari: haiwezekani kuhifadhi kwenye kifaa hiki.", "Audio non sauvegardé : téléchargez-le avant de fermer.": "Sauti haijahifadhiwa: ipakue kabla ya kufunga.", "Téléchargement annulé ou format non autorisé.": "Upakuaji umesitishwa au aina ya faili hairuhusiwi.", "Toucher encore pour confirmer": "Gusa tena kuthibitisha", "Arrêtez d'abord l'enregistrement en cours.": "Kwanza simamisha kurekodi.", "Le texte actuel sera remplacé : touchez encore pour confirmer.": "Maandishi ya sasa yatabadilishwa: gusa tena kuthibitisha.", "Rédaction en cours…": "Inaandikwa…", "Texte incomplet : vérifiez la fin.": "Maandishi hayajakamilika: angalia mwisho.", "Rédaction impossible pour le moment. Utilisez « PV standard ».": "Haiwezekani kuandika kwa sasa. Tumia « Muhtasari wa kawaida ».", "Copié.": "Imenakiliwa.", "Sélectionné : utilisez « Copier » du téléphone.": "Imechaguliwa: tumia « Nakili » ya simu.", "PROCÈS-VERBAL DE RÉUNION": "MUHTASARI WA MKUTANO", "Heure": "Saa", "à": "hadi", "Présidence": "Mwenyekiti", "Secrétariat": "Katibu", "PRÉSENTS": "WALIOHUDHURIA", "ABSENTS / EXCUSÉS": "WASIOHUDHURIA / WALIOOMBA UDHURU", "ORDRE DU JOUR": "AJENDA", "DÉROULEMENT": "MWENENDO WA MKUTANO", "DÉCISIONS": "MAAMUZI", "ACTIONS À MENER": "KAZI ZA KUFANYA", "resp. :": "mhusika:", "échéance :": "tarehe ya mwisho:", "Signature du président :": "Sahihi ya mwenyekiti:", "Signature du secrétaire :": "Sahihi ya katibu:"};
+let lang='fr';try{lang=localStorage.getItem(K+'-lang')||'fr'}catch(e){}
+const T=x=>lang==='sw'&&SW[x]||x;
+const texts=[];{const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let n;while(n=w.nextNode()){const k=n.nodeValue.trim();if(SW[k]&&!n.parentElement.closest('script'))texts.push([n,k])}}
+const holders=[...document.querySelectorAll('[placeholder]')].map(e=>[e,e.placeholder]);
+function translate(){document.documentElement.lang=lang;$('lang').value=lang;for(const[n,k]of texts)n.nodeValue=T(k);for(const[e,k]of holders)e.placeholder=T(k);$('rec').textContent=T(mr?"■ Arrêter l'enregistrement":"● Démarrer l'enregistrement")}
+const fields=['titre','date','debut','fin','lieu','president','secretaire','presents','absents','ordre','texte','transcription'];
+const M=()=>data.find(m=>m.id===cur);
+
+// stockage audio
+const mem=[];let idb;
+const dbp=new Promise(r=>{try{const q=indexedDB.open('pv-audio',1);q.onupgradeneeded=()=>q.result.createObjectStore('a',{keyPath:'id'});q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch(e){r(null)}});
+const allAudio=async()=>{const d=await dbp;if(!d)return mem;return new Promise(r=>{const q=d.transaction('a').objectStore('a').getAll();q.onsuccess=()=>r(q.result.concat(mem));q.onerror=()=>r(mem)})};
+async function putAudio(a){const d=await dbp;const fail=()=>{mem.push(a);say("Audio non sauvegardé : téléchargez-le avant de fermer.");drawRecs()};
+ if(!d)return fail();const tx=d.transaction('a','readwrite');tx.objectStore('a').put(a);tx.oncomplete=drawRecs;tx.onabort=fail}
+async function rmAudio(id){const i=mem.findIndex(a=>a.id===id);if(i>=0)mem.splice(i,1);const d=await dbp;if(d)await new Promise(r=>{const tx=d.transaction('a','readwrite');tx.objectStore('a').delete(id);tx.oncomplete=tx.onabort=r})}
+
+async function download(filename,blob){try{await dls.save({filename,data:blob})}catch(e){say("Téléchargement annulé ou format non autorisé.")}}
+function confirmBtn(b,fn){let armed;b.onclick=()=>{if(armed){armed=0;fn();return}armed=b.textContent;b.textContent=T('Toucher encore pour confirmer');setTimeout(()=>{if(armed){b.textContent=armed;armed=0}},3000)}}
+
+async function drawRecs(){const all=(await allAudio()).filter(a=>a.m===cur);$('recs').replaceChildren(...all.map(a=>{
+ const c=el('div',null,'card'),p=el('audio');p.controls=true;p.src=URL.createObjectURL(a.blob);
+ const row=el('div',null,'row');if(dls){const d=el('button',T('Télécharger'));d.onclick=()=>download(a.name,a.blob);row.append(d)}
+ const x=el('button',T('Supprimer'));confirmBtn(x,async()=>{await rmAudio(a.id);drawRecs()});row.append(x);
+ c.append(el('small',a.name),p,row);return c}))}
+
+function drawNotes(){const m=M();if(!m)return;$('noms').replaceChildren(...[...new Set((m.presents||'').split('\n').concat(m.notes.map(n=>n.qui||'')).map(x=>x.trim()).filter(Boolean))].map(x=>new Option(x)));$('nlist').replaceChildren(...m.notes.map((n,i)=>{const c=el('div',null,'card');
+ c.append(el('small',T(n.type)+' · '+n.h+(n.at!=null?' · '+T('audio')+' '+mmss(n.at):'')),el('pre',(n.qui?n.qui+' : ':'')+n.text+(n.resp?'\n'+T('Responsable')+' : '+n.resp:'')+(n.ech?'\n'+T('Échéance')+' : '+n.ech:'')));
+ const x=el('button',T('Supprimer'));x.style.marginTop='6px';confirmBtn(x,()=>{m.notes.splice(i,1);save();drawNotes()});c.append(x);return c}).reverse())}
+
+function drawList(){const L=data.slice().reverse().map(m=>{const b=el('button',null,'card w');b.style.textAlign='left';
+ b.append(el('b',m.titre||T('Réunion sans titre')),el('br'),el('small',(m.date||'')+' · '+m.notes.length+' '+T('note(s)')));b.onclick=()=>open(m.id);return b});
+ $('list').replaceChildren(...(L.length?L:[el('p',T('Aucune réunion pour le moment.'))]))}
+
+function show(t){tab=t;for(const s of['home','infos','audio','notes','pv'])$(s).hidden=s!==t;$('nav').hidden=t==='home';
+ document.querySelectorAll('nav button').forEach(b=>b.className=b.dataset.t===t?'on':'');
+ $('title').textContent=t==='home'?T('Mes réunions'):(M().titre||T('Nouvelle réunion'));
+ if(t==='home')drawList();scrollTo(0,0);try{localStorage.setItem(K+'-v',JSON.stringify([cur,t]))}catch(e){}}
+function open(id,t='infos'){if(mr&&id!==cur){say("Arrêtez d'abord l'enregistrement en cours.");return}cur=id;const m=M();for(const f of fields)$('f-'+f).value=m[f]||'';drawNotes();drawRecs();show(t)}
+
+$('new').onclick=()=>{const d=new Date(),m={id:Date.now()+'',date:d.toLocaleDateString('en-CA'),debut:d.toTimeString().slice(0,5),notes:[]};data.push(m);save();open(m.id);if(cur!==m.id){data.pop();save()}};
+for(const f of fields)$('f-'+f).oninput=e=>{M()[f]=e.target.value;save()};
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.t));
+$('type').onchange=()=>$('extra').hidden=$('type').value!=='Action';
+$('add').onclick=()=>{const text=$('note').value.trim();if(!text)return;const a=$('type').value==='Action';
+ M().notes.push({type:$('type').value,text,h:new Date().toTimeString().slice(0,5),at:mr?(Date.now()-t0)/1000|0:null,qui:$('qui').value.trim(),resp:a?$('resp').value:'',ech:a?$('ech').value:''});
+ save();$('note').value=$('resp').value=$('ech').value='';drawNotes()};
+
+$('rec').onclick=async()=>{if(mr){mr.stop();return}
+ let s;try{s=await navigator.mediaDevices.getUserMedia({audio:true});const r=new MediaRecorder(s),chunks=[],m=cur;
+  r.ondataavailable=e=>chunks.push(e.data);
+  r.onstop=()=>{s.getTracks().forEach(t=>t.stop());clearInterval(timer);mr=null;$('rec').textContent=T("● Démarrer l'enregistrement");$('rec').className='p w';
+   const type=r.mimeType||'audio/webm';putAudio({id:Date.now()+'',m,name:'reunion-'+Date.now()+(type.includes('mp4')?'.mp4':'.webm'),blob:new Blob(chunks,{type})})};
+  r.start(1000);mr=r;t0=Date.now();$('clock').textContent='00:00';timer=setInterval(()=>$('clock').textContent=mmss((Date.now()-t0)/1000|0),500);
+  $('rec').textContent=T("■ Arrêter l'enregistrement");$('rec').className='rec w';
+ }catch(e){s&&s.getTracks().forEach(t=>t.stop());$('micmsg').hidden=false;$('rec').hidden=true}};
+$('file').onchange=e=>{const f=e.target.files[0];if(f)putAudio({id:Date.now()+'',m:cur,name:f.name,blob:f});e.target.value=''};
+$('cap').onchange=$('file').onchange;
+addEventListener('beforeunload',e=>{if(mr)e.preventDefault()});
+
+function build(){const m=M(),v=x=>x||'—',of=t=>m.notes.filter(n=>n.type===t),list=a=>a.length?a.map(n=>'- '+(n.qui&&n.type!=='Note'?n.qui+' : ':'')+n.text.replace(/\n/g,' ')+(n.resp?' ('+T('resp. :')+' '+n.resp+')':'')+(n.ech?' — '+T('échéance :')+' '+n.ech:'')).join('\n'):'—';
+ return `${T('PROCÈS-VERBAL DE RÉUNION')}
+${v(m.titre)}
+
+${T('Date')} : ${v(m.date)}
+${T('Heure')} : ${v(m.debut)} ${T('à')} ${v(m.fin)}
+${T('Lieu')} : ${v(m.lieu)}
+${T('Présidence')} : ${v(m.president)}
+${T('Secrétariat')} : ${v(m.secretaire)}
+
+${T('PRÉSENTS')}
+${v(m.presents)}
+
+${T('ABSENTS / EXCUSÉS')}
+${v(m.absents)}
+
+${T('ORDRE DU JOUR')}
+${v(m.ordre)}
+
+${T('DÉROULEMENT')}
+${list(of('Note').filter(n=>!n.qui))}
+
+${T('POINTS PAR INTERVENANT')}
+${[...new Set(of('Note').map(n=>n.qui).filter(Boolean))].map(q=>q+' :\n'+list(of('Note').filter(n=>n.qui===q))).join('\n\n')||'—'}
+
+${m.transcription?T('TRANSCRIPTION')+'\n'+m.transcription+'\n\n':''}${T('DÉCISIONS')}
+${list(of('Décision'))}
+
+${T('ACTIONS À MENER')}
+${list(of('Action'))}
+
+${T('Signature du président :')} ____________
+${T('Signature du secrétaire :')} ____________`}
+const setPV=t=>{$('f-texte').value=M().texte=t;save()};
+let armedPV=0;
+const okReplace=()=>{if(!$('f-texte').value||Date.now()-armedPV<4000)return true;armedPV=Date.now();say("Le texte actuel sera remplacé : touchez encore pour confirmer.");return false};
+$('auto').onclick=()=>{if(okReplace())setPV(build())};
+$('ai').onclick=async()=>{if(!okReplace())return;const id=cur;$('ai').disabled=true;say("Rédaction en cours…");
+ try{const r=await sample("Rédige en "+(lang==='sw'?'kiswahili':'français (France)')+" un procès-verbal de réunion formel et clair à partir des éléments ci-dessous. Présente les points de chaque intervenant sous son nom. N'invente rien : garde tous les noms, décisions, responsables et échéances. Texte simple, sans Markdown.\n\n"+build());
+  const m=data.find(x=>x.id===id);if(m){m.texte=r.text;save();if(cur===id)$('f-texte').value=r.text;if(r.truncated)say("Texte incomplet : vérifiez la fin.")}
+ }catch(e){say("Rédaction impossible pour le moment. Utilisez « PV standard ».")}$('ai').disabled=false};
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('f-texte').value);say("Copié.")}catch(e){$('f-texte').select();say("Sélectionné : utilisez « Copier » du téléphone.")}};
+$('dl').onclick=()=>download('proces-verbal-'+(M().date||'reunion')+'.txt',new Blob([$('f-texte').value],{type:'text/plain'}));
+const word=async(text,prefix)=>{try{
+ const x=t=>t.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+ const z=new JSZip(),H='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',P='application/vnd.openxmlformats-';
+ z.file('[Content_Types].xml',H+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="'+P+'package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="'+P+'officedocument.wordprocessingml.document.main+xml"/></Types>');
+ z.file('_rels/.rels',H+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
+ z.file('word/document.xml',H+'<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'+text.split('\n').map(l=>'<w:p><w:r><w:t xml:space="preserve">'+x(l)+'</w:t></w:r></w:p>').join('')+'<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134"/></w:sectPr></w:body></w:document>');
+ const blob=await z.generateAsync({type:'blob'}),name=prefix+'-'+(M().date||'reunion')+'.docx';
+ if(dls)await download(name,blob);
+ else if(!window.claude){const a=el('a');a.href=URL.createObjectURL(blob);a.download=name;a.click()}
+ else say('Word indisponible ici. Utilisez « Copier ».')
+ }catch(e){say('Word indisponible ici. Utilisez « Copier ».')}};
+$('word').onclick=()=>word($('f-texte').value,'proces-verbal');
+$('wordt').onclick=()=>word($('f-transcription').value,'transcription');
+confirmBtn($('del'),async()=>{if(mr){say("Arrêtez d'abord l'enregistrement.");return}for(const a of await allAudio())if(a.m===cur)await rmAudio(a.id);data=data.filter(m=>m.id!==cur);save();cur=null;show('home')});
+
+$('lang').onchange=e=>{lang=e.target.value;try{localStorage.setItem(K+'-lang',lang)}catch(x){}translate();if(tab==='home')show('home');else{if(tab!=='infos'&&!M().titre)$('title').textContent=T('Nouvelle réunion');if(!M().titre)$('title').textContent=T('Nouvelle réunion');drawNotes();drawRecs()}};
+translate();
+try{const [id,t]=JSON.parse(localStorage.getItem(K+'-v'));cur=id;if(M()&&t!=='home')open(id,t);else show('home')}catch(e){show('home')}
+let dic=null,listening=false,target='note',lastWho=null,lastId=null;
+const labels=()=>{$('dict').textContent=T(listening&&target==='note'?'■ Arrêter la dictée':'🎤 Dicter');$('trans').textContent=T(listening&&target==='trans'?'■ Arrêter la transcription':'📝 Transcrire en direct')};
+let owner=null;
+function heard(text){const m=data.find(x=>x.id===owner);if(!m||!text.trim())return;
+ if(target==='note'){if(cur===owner)$('note').value=($('note').value+' '+text.trim()).trim();return}
+ const who=$('orateur').value.trim(),old=m.transcription||'',fresh=!old||who!==lastWho||lastId!==owner;lastWho=who;lastId=owner;
+ m.transcription=old+(fresh?(old?'\n':'')+(who?who+' : ':''):' ')+text.trim();save();if(cur===owner)$('f-transcription').value=m.transcription}
+function start(kind){if(listening){dic.stop();return}if(!dic){$('nodict').hidden=false;say('Transcription impossible ici. Ouvrez la page dans Chrome.');return}
+ target=kind;owner=cur;dic.start().catch(()=>{$('nodict').hidden=false;say('Dictée indisponible. Utilisez le micro du clavier.')})}
+$('dict').onclick=()=>start('note');$('trans').onclick=()=>start('trans');
+$('lang').addEventListener('change',labels);
+const record=$('rec').onclick;
+$('rec').onclick=()=>{const stopping=!!mr;
+ if(!stopping&&!listening&&dic)start('trans');
+ else if(stopping&&listening&&target==='trans')dic.stop();
+ record()};
+function engine(d){dic=d;$('dict').hidden=false;d.onFinal(({text})=>heard(text));d.onState(({state})=>{listening=state!=='idle';labels()});labels()}
+function browserEngine(){const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R)return;let r,on=false,final,state;
+ engine({onFinal:f=>final=f,onState:f=>state=f,stop(){on=false;r.stop()},
+ start(){r=new R();r.lang=lang==='sw'?'sw-TZ':'fr-FR';r.continuous=true;
+  r.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal)final({text:e.results[i][0].transcript})};
+  r.onerror=e=>{if(e.error!=='no-speech'){on=false;say('Dictée indisponible. Utilisez le micro du clavier.')}};
+  r.onend=()=>{if(on){try{r.start();return}catch(x){on=false}}state({state:'idle'})};
+  try{r.start();on=true;state({state:'listening'});return Promise.resolve()}catch(x){return Promise.reject(x)}}})}
+if(window.claude?.use){claude.use('dictation').then(d=>{if(d)engine(d);else $('nodict').hidden=false});claude.use('downloads').then(d=>{dls=d;if(d){$('dl').hidden=false;if(cur)drawRecs()}});claude.use('sample').then(s=>{sample=s;if(s)$('ai').hidden=false})}
+else browserEngine();
+if(!window.claude&&location.protocol==='https:'||!window.claude&&location.hostname==='localhost'){
+ const l=document.createElement('link');l.rel='manifest';l.href='manifest.json';document.head.append(l);
+ navigator.serviceWorker?.register('sw.js').catch(()=>{})}
+</script></body></html>
